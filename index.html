@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>本を探す</title>
+<style>
+  :root {
+    --primary: #2d6a4f;
+    --accent: #d8f3dc;
+    --bg: #f8f9fa;
+    --text: #1b1b1b;
+    --text-muted: #6c757d;
+    --border: #e0e0e0;
+    --radius: 10px;
+    --radius-sm: 7px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Hiragino Sans','Yu Gothic UI',Meiryo,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+
+  /* HEADER */
+  header { position:sticky; top:0; z-index:100; background:var(--primary); padding:10px 12px; box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  header h1 { color:#fff; font-size:16px; font-weight:700; margin-bottom:8px; }
+  .search-row { display:flex; gap:6px; }
+  #search-input { flex:1; border:none; border-radius:var(--radius-sm); padding:9px 12px; font-size:16px; outline:none; min-width:0; }
+  #search-btn { background:#fff; color:var(--primary); border:none; border-radius:var(--radius-sm); padding:0 13px; font-size:18px; cursor:pointer; flex-shrink:0; }
+  #search-btn:active { opacity:.7; }
+
+  /* CHIPS BAR */
+  .chips-bar { background:#fff; border-bottom:1px solid var(--border); padding:6px 10px; display:flex; flex-wrap:nowrap; gap:5px; align-items:center; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; }
+  .chips-bar::-webkit-scrollbar { display:none; }
+  .chip-label { font-size:11px; font-weight:700; color:var(--text-muted); padding:4px 2px; white-space:nowrap; flex-shrink:0; }
+  .chip-sep { width:1px; height:20px; background:var(--border); flex-shrink:0; }
+  .chip { padding:6px 11px; border-radius:20px; border:1.5px solid var(--border); font-size:12px; cursor:pointer; background:#fff; color:var(--text-muted); transition:all .15s; user-select:none; white-space:nowrap; flex-shrink:0; }
+  .chip.active { background:var(--primary); border-color:var(--primary); color:#fff; }
+
+  /* YEAR FILTER */
+  #year-filter { display:none; background:#f0f7f4; border-bottom:1px solid #c5e0d0; padding:7px 10px; overflow-x:auto; white-space:nowrap; scrollbar-width:none; }
+  #year-filter::-webkit-scrollbar { display:none; }
+  .year-chip { display:inline-block; padding:4px 10px; border-radius:16px; border:1.5px solid #a8d5be; font-size:12px; cursor:pointer; background:#fff; color:var(--primary); margin-right:5px; user-select:none; }
+  .year-chip.active { background:var(--primary); color:#fff; border-color:var(--primary); }
+
+  /* STATUS */
+  #status-bar { font-size:12px; color:var(--text-muted); padding:6px 14px 2px; min-height:22px; }
+
+  /* BOOK LIST */
+  #book-list { padding-bottom:80px; }
+  .book-item { display:flex; align-items:baseline; gap:8px; padding:11px 14px; border-bottom:1px solid var(--border); background:#fff; cursor:pointer; transition:background .12s; }
+  .book-item:active { background:var(--accent); }
+  .book-year-badge { font-size:11px; color:var(--primary); background:var(--accent); padding:2px 6px; border-radius:5px; white-space:nowrap; flex-shrink:0; font-weight:700; }
+  .book-title-text { font-size:14px; font-weight:700; line-height:1.4; flex:1; }
+  .book-author-text { font-size:12px; color:var(--text-muted); white-space:nowrap; flex-shrink:0; }
+
+  /* YEAR GROUP HEADER */
+  .year-group-header { padding:6px 14px; background:#f0f7f4; font-size:12px; font-weight:700; color:var(--primary); border-bottom:1px solid #c5e0d0; position:sticky; top:var(--header-h, 120px); z-index:10; }
+
+  /* LOADER / EMPTY */
+  #loader { display:none; text-align:center; padding:40px 16px; }
+  .spinner { width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin .7s linear infinite; margin:0 auto 8px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #empty-msg { display:none; text-align:center; padding:56px 16px; color:var(--text-muted); }
+  #empty-msg .icon { font-size:44px; margin-bottom:12px; }
+
+  /* LOAD MORE */
+  #load-more-btn { display:none; width:calc(100% - 24px); margin:12px; padding:13px; background:var(--primary); color:#fff; border:none; border-radius:var(--radius); font-size:14px; font-weight:600; cursor:pointer; }
+
+  /* MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,.5); z-index:300; }
+  .modal-overlay.open { display:flex; align-items:flex-end; }
+  @media(min-width:600px){ .modal-overlay.open { align-items:center; justify-content:center; } .modal-sheet { max-width:520px; border-radius:var(--radius) !important; } }
+  .modal-sheet { background:#fff; width:100%; max-height:88vh; border-radius:var(--radius) var(--radius) 0 0; overflow-y:auto; animation:slideUp .22s ease-out; }
+  @keyframes slideUp { from{ transform:translateY(100%); } to{ transform:translateY(0); } }
+  .modal-handle { width:36px; height:4px; background:var(--border); border-radius:2px; margin:12px auto 0; }
+  .modal-body { padding:16px 20px 32px; }
+  .modal-title { font-size:17px; font-weight:700; line-height:1.4; margin-bottom:6px; }
+  .modal-author { font-size:13px; color:var(--text-muted); margin-bottom:10px; }
+  .modal-meta { font-size:12px; color:var(--text-muted); line-height:1.9; margin-bottom:12px; }
+  .modal-desc { font-size:13px; line-height:1.7; color:#333; border-top:1px solid var(--border); padding-top:12px; margin-top:4px; }
+  .modal-actions { display:flex; gap:10px; margin-top:14px; }
+  .modal-btn { flex:1; padding:13px 12px; border-radius:var(--radius-sm); border:none; font-size:14px; font-weight:600; cursor:pointer; text-align:center; text-decoration:none; display:block; min-height:48px; }
+  .modal-btn-primary { background:var(--primary); color:#fff; }
+  .modal-btn-secondary { background:var(--accent); color:var(--primary); }
+  .modal-close { float:right; background:none; border:none; font-size:22px; cursor:pointer; color:var(--text-muted); }
+  .modal-cover { width:80px; float:left; margin:0 14px 8px 0; border-radius:6px; overflow:hidden; }
+  .modal-cover img { width:100%; display:block; }
+</style>
+</head>
+<body>
+
+<header id="main-header">
+  <h1>📚 本を探す</h1>
+  <div class="search-row">
+    <input type="search" id="search-input" placeholder="キーワードを入力…" autocomplete="off" inputmode="search">
+    <button id="search-btn">🔍</button>
+  </div>
+</header>
+
+<div class="chips-bar">
+  <span class="chip-label">🔍</span>
+  <span class="chip active" data-mode="search" data-type="intitle">タイトル</span>
+  <span class="chip" data-mode="search" data-type="inauthor">著者名</span>
+  <span class="chip" data-mode="search" data-type="subject">ジャンル</span>
+  <span class="chip" data-mode="search" data-type="">全文</span>
+  <div class="chip-sep"></div>
+  <span class="chip-label">🏆</span>
+  <span class="chip" data-mode="award" data-award="芥川賞">芥川賞</span>
+  <span class="chip" data-mode="award" data-award="直木賞">直木賞</span>
+  <span class="chip" data-mode="award" data-award="本屋大賞">本屋大賞</span>
+  <span class="chip" data-mode="award" data-award="山本周五郎賞">山周賞</span>
+  <span class="chip" data-mode="award" data-award="吉川英治文学賞">吉川英治</span>
+  <span class="chip" data-mode="award" data-award="吉川英治文学新人賞">吉川新人</span>
+  <span class="chip" data-mode="award" data-award="江戸川乱歩賞">乱歩賞</span>
+  <span class="chip" data-mode="award" data-award="日本推理作家協会賞">推協賞</span>
+  <div class="chip-sep"></div>
+  <span class="chip-label">🌏</span>
+  <span class="chip" data-mode="award" data-award="ノーベル文学賞">ノーベル</span>
+  <span class="chip" data-mode="award" data-award="ブッカー賞">ブッカー</span>
+  <span class="chip" data-mode="award" data-award="ピュリツァー賞">ピュリツァー</span>
+  <span class="chip" data-mode="award" data-award="全米図書賞">全米図書賞</span>
+  <span class="chip" data-mode="award" data-award="ゴンクール賞">ゴンクール</span>
+  <span class="chip" data-mode="award" data-award="国際ブッカー賞">国際ブッカー</span>
+</div>
+
+<div id="year-filter"></div>
+<div id="status-bar"></div>
+
+<div id="book-list">
+  <div id="loader"><div class="spinner"></div><div style="font-size:13px;color:#888;">読み込み中…</div></div>
+  <div id="empty-msg"><div class="icon">📭</div><div>キーワードを入力するか<br>受賞タブを選んでください</div></div>
+</div>
+<button id="load-more-btn">もっと読み込む</button>
+
+<div class="modal-overlay" id="modal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-body" id="modal-body"></div>
+  </div>
+</div>
+
+<script src="awards-data.js"></script>
+<script>
+let currentSearchType = 'intitle';
+let currentQuery = '';
+let currentStartIndex = 0;
+let isLoading = false;
+let totalItems = 0;
+let currentAward = null;
+let currentYear = 'all';
+const PAGE_SIZE = 20;
+
+const searchInput = document.getElementById('search-input');
+const searchBtn   = document.getElementById('search-btn');
+const bookList    = document.getElementById('book-list');
+const loader      = document.getElementById('loader');
+const emptyMsg    = document.getElementById('empty-msg');
+const statusBar   = document.getElementById('status-bar');
+const loadMoreBtn = document.getElementById('load-more-btn');
+const yearFilter  = document.getElementById('year-filter');
+const modal       = document.getElementById('modal');
+const modalBody   = document.getElementById('modal-body');
+
+// ── CHIPS ─────────────────────────────────
+document.querySelectorAll('.chip[data-mode]').forEach(chip => {
+  chip.addEventListener('click', () => {
+    if (chip.dataset.mode === 'search') {
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      currentSearchType = chip.dataset.type;
+      currentAward = null;
+      hideYearFilter(); clearList(); searchInput.focus();
+    } else {
+      const wasActive = chip.classList.contains('active');
+      document.querySelectorAll('.chip[data-mode="award"]').forEach(c => c.classList.remove('active'));
+      if (wasActive) { currentAward = null; hideYearFilter(); clearList(); }
+      else { chip.classList.add('active'); currentAward = chip.dataset.award; searchInput.value = ''; showAward(currentAward); }
+    }
+  });
+});
+
+// ── SEARCH ────────────────────────────────
+searchBtn.addEventListener('click', doSearch);
+searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { doSearch(); searchInput.blur(); } });
+
+function doSearch() {
+  const kw = searchInput.value.trim(); if (!kw) return;
+  document.querySelectorAll('.chip[data-mode="award"]').forEach(c => c.classList.remove('active'));
+  currentAward = null; hideYearFilter(); currentStartIndex = 0;
+  fetchBooks(kw, currentSearchType, false);
+}
+
+async function fetchBooks(keyword, searchType, append) {
+  if (isLoading) return; isLoading = true;
+  const q = searchType ? `${searchType}:${keyword}` : keyword;
+  const url = `https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&startIndex=${append ? currentStartIndex : 0}&maxResults=${PAGE_SIZE}&printType=books`;
+  if (!append) { clearList(false); loader.style.display = 'block'; loadMoreBtn.style.display = 'none'; statusBar.textContent = ''; }
+  emptyMsg.style.display = 'none';
+  try {
+    const data = await fetch(url).then(r => r.json());
+    loader.style.display = 'none';
+    const items = data.items || [];
+    totalItems = data.totalItems || 0;
+    if (!append && items.length === 0) { emptyMsg.style.display = 'block'; isLoading = false; return; }
+    items.forEach(item => {
+      const info = item.volumeInfo || {};
+      bookList.insertBefore(
+        createListItem(info.title || '（不明）', (info.authors || []).join(' / '), (info.publishedDate || '').slice(0,4), () => openModalApi(item)),
+        loader
+      );
+    });
+    currentStartIndex = (append ? currentStartIndex : 0) + items.length;
+    currentQuery = keyword;
+    statusBar.textContent = `${currentStartIndex.toLocaleString()} / 約${totalItems.toLocaleString()}件`;
+    loadMoreBtn.style.display = (currentStartIndex < totalItems && items.length === PAGE_SIZE) ? 'block' : 'none';
+  } catch { loader.style.display = 'none'; emptyMsg.style.display = 'block'; }
+  isLoading = false;
+}
+loadMoreBtn.addEventListener('click', () => fetchBooks(currentQuery, currentSearchType, true));
+
+// ── AWARD MODE ────────────────────────────
+function showAward(awardKey) {
+  const winners = AWARD_WINNERS[awardKey]; if (!winners) return;
+  clearList(false); currentYear = 'all';
+  const years = [...new Set(winners.map(w => w.year))].sort((a,b) => b - a);
+  buildYearFilter(years); renderAwardList(awardKey, winners, 'all');
+}
+
+function buildYearFilter(years) {
+  yearFilter.innerHTML = '';
+  const allChip = document.createElement('span');
+  allChip.className = 'year-chip active'; allChip.textContent = '全年';
+  allChip.addEventListener('click', () => selectYear('all'));
+  yearFilter.appendChild(allChip);
+  years.forEach(y => {
+    const c = document.createElement('span');
+    c.className = 'year-chip'; c.textContent = y + '年'; c.dataset.year = y;
+    c.addEventListener('click', () => selectYear(y));
+    yearFilter.appendChild(c);
+  });
+  yearFilter.style.display = 'block';
+}
+
+function selectYear(year) {
+  currentYear = year;
+  document.querySelectorAll('.year-chip').forEach(c =>
+    c.classList.toggle('active', year === 'all' ? c.textContent === '全年' : c.dataset.year === year)
+  );
+  if (currentAward) renderAwardList(currentAward, AWARD_WINNERS[currentAward], year);
+}
+
+function renderAwardList(awardKey, winners, yearSel) {
+  clearList(false);
+  const filtered = yearSel === 'all' ? winners : winners.filter(w => w.year === yearSel);
+  if (filtered.length === 0) { emptyMsg.style.display = 'block'; return; }
+
+  if (yearSel === 'all') {
+    const byYear = {};
+    filtered.forEach(w => (byYear[w.year] = byYear[w.year] || []).push(w));
+    Object.keys(byYear).sort((a,b) => b-a).forEach(y => {
+      const hdr = document.createElement('div');
+      hdr.className = 'year-group-header'; hdr.textContent = y + '年';
+      bookList.insertBefore(hdr, loader);
+      byYear[y].forEach(w => bookList.insertBefore(
+        createListItem(w.title, w.author, null, () => openModalLocal(w, awardKey)), loader
+      ));
+    });
+  } else {
+    filtered.forEach(w => bookList.insertBefore(
+      createListItem(w.title, w.author, null, () => openModalLocal(w, awardKey)), loader
+    ));
+  }
+  statusBar.textContent = `${filtered.length}件`;
+}
+
+// ── LIST ITEM ─────────────────────────────
+function createListItem(title, author, year, onClick) {
+  const el = document.createElement('div'); el.className = 'book-item';
+  el.innerHTML =
+    (year ? `<span class="book-year-badge">${esc(year)}</span>` : '') +
+    `<span class="book-title-text">${esc(title)}</span>` +
+    (author ? `<span class="book-author-text">${esc(author)}</span>` : '');
+  el.addEventListener('click', onClick); return el;
+}
+
+// ── MODAL ─────────────────────────────────
+async function openModalLocal(winner, awardKey) {
+  modalBody.innerHTML = `<button class="modal-close" onclick="closeModal()">✕</button><div class="modal-title">${esc(winner.title)}</div><div class="modal-author">${esc(winner.author)}</div><div style="margin-top:12px;color:#888;font-size:13px;">情報取得中…</div>`;
+  modal.classList.add('open');
+  try {
+    const q = `intitle:${winner.title} inauthor:${winner.author}`;
+    const data = await fetch(`https://www.googleapis.com/books/v1/volumes?q=${encodeURIComponent(q)}&maxResults=1&printType=books`).then(r => r.json());
+    if (data.items?.[0]) renderModal(data.items[0], awardKey, winner.year);
+    else renderModalFallback(winner, awardKey);
+  } catch { renderModalFallback(winner, awardKey); }
+}
+
+function openModalApi(item) { renderModal(item, null, null); }
+
+function renderModal(item, awardKey, awardYear) {
+  const info = item.volumeInfo || {};
+  const title = info.title || '';
+  const authors = (info.authors || []).join(' / ');
+  const meta = [
+    authors && `著者: ${authors}`,
+    info.publisher && `出版社: ${info.publisher}`,
+    info.publishedDate && `出版: ${info.publishedDate.replace(/-/g,'/')}`,
+    info.pageCount && `${info.pageCount}ページ`,
+    awardKey && `受賞: ${awardKey}${awardYear ? ' ' + awardYear + '年' : ''}`,
+  ].filter(Boolean).join('<br>');
+  const thumb = (info.imageLinks?.thumbnail || '').replace('http:','https:');
+  const preview = info.previewLink || '';
+  const link = info.infoLink || `https://www.google.co.jp/search?q=${encodeURIComponent(title+' '+authors)}`;
+  modalBody.innerHTML = `
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    ${thumb ? `<div class="modal-cover"><img src="${thumb}" alt=""></div>` : ''}
+    <div class="modal-title">${esc(title)}</div>
+    <div class="modal-author">${esc(authors)}</div>
+    <div class="modal-meta">${meta}</div>
+    <div style="clear:both"></div>
+    ${info.description ? `<div class="modal-desc">${esc(info.description)}</div>` : ''}
+    <div class="modal-actions">
+      ${preview ? `<a class="modal-btn modal-btn-primary" href="${preview}" target="_blank" rel="noopener">プレビュー</a>` : ''}
+      <a class="modal-btn modal-btn-secondary" href="${link}" target="_blank" rel="noopener">詳細情報</a>
+    </div>`;
+}
+
+function renderModalFallback(winner, awardKey) {
+  const link = `https://www.google.co.jp/search?q=${encodeURIComponent(winner.title+' '+winner.author)}`;
+  modalBody.innerHTML = `
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-title">${esc(winner.title)}</div>
+    <div class="modal-author">${esc(winner.author)}</div>
+    <div class="modal-meta">受賞: ${esc(awardKey)} ${winner.year}年</div>
+    <div class="modal-actions"><a class="modal-btn modal-btn-secondary" href="${link}" target="_blank" rel="noopener">Googleで検索</a></div>`;
+}
+
+function closeModal() { modal.classList.remove('open'); }
+modal.addEventListener('click', e => { if (e.target === modal) closeModal(); });
+
+// ── UTILS ─────────────────────────────────
+function clearList(showEmpty = true) {
+  [...bookList.children].forEach(c => { if (c !== loader && c !== emptyMsg) c.remove(); });
+  loader.style.display = 'none';
+  emptyMsg.style.display = showEmpty ? 'block' : 'none';
+  statusBar.textContent = ''; loadMoreBtn.style.display = 'none';
+}
+function hideYearFilter() { yearFilter.style.display = 'none'; yearFilter.innerHTML = ''; }
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+// header高さをCSS変数にセット
+function updateHeaderH() { document.documentElement.style.setProperty('--header-h', document.getElementById('main-header').offsetHeight + 'px'); }
+updateHeaderH(); window.addEventListener('resize', updateHeaderH);
+</script>
+</body>
+</html>
